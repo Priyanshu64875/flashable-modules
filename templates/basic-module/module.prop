@@ -1,0 +1,6 @@
+id=my_module_id
+name=My Magisk Module
+version=v1.0
+versionCode=1
+author=YourName
+description=Describe what this module does.

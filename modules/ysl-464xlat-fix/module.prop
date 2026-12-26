@@ -1,0 +1,6 @@
+id=ysl_464xlat_fix
+name=YSL 464XLAT & IPv4 Speed Fix
+version=v1.0
+versionCode=1
+author=Custom ROM Fix
+description=Permanent recovery/Magisk/KSU/APatch fix that re-enables cellular 464XLAT (CLAT/IPv4 on IPv6-only networks like Jio) and applies safe BBR/PMTU tuning.

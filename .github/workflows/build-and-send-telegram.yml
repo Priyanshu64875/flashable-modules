@@ -1,0 +1,122 @@
+name: Build Modules & Send to Telegram
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'modules/**'
+      - 'scripts/build-module.sh'
+      - '.github/workflows/build-and-send-telegram.yml'
+  workflow_dispatch:
+    inputs:
+      module:
+        description: 'Module folder name under modules/ (leave empty to build all)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect modules to build
+        id: detect
+        run: |
+          set -euo pipefail
+          SELECTED=""
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.module }}" ]; then
+            TARGET="modules/${{ inputs.module }}"
+            if [ -f "$TARGET/module.prop" ]; then
+              SELECTED="$TARGET"
+            else
+              echo "ERROR: $TARGET/module.prop not found" >&2
+              exit 1
+            fi
+          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            CHANGED="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- 'modules/' | awk -F/ '{if ($1=="modules" && $2!="") print "modules/"$2}' | sort -u || true)"
+            for d in $CHANGED; do
+              if [ -f "$d/module.prop" ]; then
+                SELECTED="$SELECTED $d"
+              fi
+            done
+          fi
+
+          # Fallback: build all modules with module.prop
+          if [ -z "${SELECTED// /}" ]; then
+            for p in modules/*/module.prop; do
+              [ -f "$p" ] && SELECTED="$SELECTED $(dirname "$p")"
+            done
+          fi
+
+          SELECTED="$(echo "$SELECTED" | xargs)"
+          echo "Modules to build: $SELECTED"
+          echo "modules=$SELECTED" >> "$GITHUB_OUTPUT"
+
+      - name: Build module ZIPs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for mod in ${{ steps.detect.outputs.modules }}; do
+            ./scripts/build-module.sh "$mod" dist
+          done
+          ls -lh dist/
+
+      - name: Upload ZIPs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: flashable-modules-${{ github.run_number }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="build-${{ github.run_number }}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          gh release create "$TAG" dist/*.zip \
+            --title "Flashable Modules Build #${{ github.run_number }}" \
+            --notes "Automated build from \`${{ github.sha }}\`: ${COMMIT_MSG}" \
+            --latest
+
+      - name: Send ZIPs to Telegram Bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::warning::TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID secret is not set. Skipping Telegram upload."
+            echo "Add both secrets in Settings -> Secrets and variables -> Actions."
+            exit 0
+          fi
+
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/build-${{ github.run_number }}"
+
+          for zip in dist/*.zip; do
+            FILE="$(basename "$zip")"
+            CAPTION="$(printf '📦 %s\nRepo: %s\nCommit: %s\nRelease: %s' "$FILE" "${{ github.repository }}" "$COMMIT_MSG" "$RELEASE_URL")"
+
+            RESPONSE="$(curl -sS -w "\n%{http_code}" -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "document=@${zip}" \
+              -F "caption=${CAPTION}")"
+
+            HTTP_CODE="$(echo "$RESPONSE" | tail -n1)"
+            if [ "$HTTP_CODE" != "200" ]; then
+              echo "::error::Telegram upload failed for $FILE (HTTP $HTTP_CODE): $(echo "$RESPONSE" | head -n -1)"
+              exit 1
+            fi
+            echo "Sent $FILE to Telegram successfully!"
+          done

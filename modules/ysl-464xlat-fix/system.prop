@@ -1,0 +1,4 @@
+# Force cellular 464XLAT (CLAT) on for IPv6-only carriers (e.g., Jio)
+persist.vendor.net.doxlat=true
+persist.net.doxlat=true
+net.464xlat.cellular.enabled=true
