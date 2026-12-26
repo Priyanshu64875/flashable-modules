@@ -14,7 +14,7 @@ ui_print() {
 }
 
 ui_print "========================================"
-ui_print "  YSL 464XLAT & IPv4 Speed Fix (v1.0)   "
+ui_print "  YSL 464XLAT & IPv4 Speed Fix (v1.1)   "
 ui_print "========================================"
 
 mount /data 2>/dev/null || true
