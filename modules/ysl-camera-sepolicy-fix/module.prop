@@ -1,0 +1,6 @@
+id=ysl_camera_sepolicy_fix
+name=YSL Camera SELinux Fix
+version=v1.0
+versionCode=1
+author=Custom ROM Fix
+description=Allows mm-qcamerad to read camera_prop to fix SELinux denials on legacy Android 9 ysl camera vendor blobs (does not set SELinux permissive).
