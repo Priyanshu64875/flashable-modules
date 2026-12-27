@@ -1,0 +1,52 @@
+name: Send GCam Configs to Telegram
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'configs/*.xml'
+  workflow_dispatch:
+
+jobs:
+  send-configs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Send XML configs to Telegram Bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::warning::Telegram secrets not set; skipping upload."
+            exit 0
+          fi
+
+          FILES=""
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            FILES="$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" -- 'configs/*.xml' || true)"
+          fi
+          [ -z "${FILES// /}" ] && FILES="$(ls configs/*.xml 2>/dev/null || true)"
+
+          for f in $FILES; do
+            [ -f "$f" ] || continue
+            NAME="$(basename "$f")"
+            RAW_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/${f}"
+            CAPTION="$(printf '📷 GCam Config: %s\nRepo: %s\nRaw: %s' "$NAME" "${{ github.repository }}" "$RAW_URL")"
+            RESPONSE="$(curl -sS -w "\n%{http_code}" -X POST \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "document=@${f}" \
+              -F "caption=${CAPTION}")"
+            HTTP_CODE="$(echo "$RESPONSE" | tail -n1)"
+            if [ "$HTTP_CODE" != "200" ]; then
+              echo "::error::Telegram upload failed for $NAME (HTTP $HTTP_CODE): $(echo "$RESPONSE" | head -n -1)"
+              exit 1
+            fi
+            echo "Sent $NAME to Telegram successfully!"
+          done
