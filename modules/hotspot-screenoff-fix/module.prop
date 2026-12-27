@@ -1,0 +1,6 @@
+id=hotspot_screenoff_fix
+name=Hotspot Screen-Off Speed Fix
+version=v1.0
+versionCode=1
+author=Custom ROM Fix
+description=Prevents deep sleep / Doze slowdown during Wi-Fi hotspot or USB tethering by holding a lightweight kernel wakelock ONLY while tethering is active (zero battery drain when off).

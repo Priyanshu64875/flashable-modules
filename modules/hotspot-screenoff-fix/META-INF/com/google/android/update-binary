@@ -1,0 +1,51 @@
+#!/sbin/sh
+umask 022
+
+OUTFD="$2"
+ZIPFILE="$3"
+
+ui_print() {
+  if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+    echo "ui_print $1" >> "/proc/self/fd/$OUTFD"
+    echo "ui_print" >> "/proc/self/fd/$OUTFD"
+  else
+    echo "$1"
+  fi
+}
+
+ui_print "========================================"
+ui_print "  Hotspot Screen-Off Speed Fix (v1.0)   "
+ui_print "========================================"
+
+mount /data 2>/dev/null || true
+
+if [ ! -d /data/adb ] && [ ! -d /data/data ]; then
+  ui_print "! ERROR: /data is not mounted/decrypted."
+  ui_print "! Decrypt /data in recovery or flash in Magisk/KSU/APatch."
+  exit 1
+fi
+
+MODDIR=/data/adb/modules/hotspot_screenoff_fix
+mkdir -p "$MODDIR" || {
+  ui_print "! ERROR: Could not create $MODDIR"
+  exit 1
+}
+
+ui_print "- Extracting module to $MODDIR..."
+unzip -o "$ZIPFILE" module.prop customize.sh service.sh -d "$MODDIR" >/dev/null 2>&1 || {
+  ui_print "! ERROR: Failed to extract module files"
+  exit 1
+}
+
+chmod 0755 "$MODDIR" "$MODDIR/customize.sh" "$MODDIR/service.sh"
+chmod 0644 "$MODDIR/module.prop"
+rm -f "$MODDIR/disable" "$MODDIR/remove"
+
+if command -v chcon >/dev/null 2>&1; then
+  chcon -R u:object_r:system_file:s0 "$MODDIR" 2>/dev/null || true
+fi
+
+ui_print "- Installed cleanly!"
+ui_print "- Holds wakelock ONLY while hotspot/USB tether is active."
+ui_print "========================================"
+exit 0

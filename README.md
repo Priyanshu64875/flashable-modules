@@ -10,6 +10,7 @@ Collection of flashable Magisk / KernelSU / APatch / Recovery modules. Every tim
 ## Included Modules
 
 - **`modules/ysl-464xlat-fix`** (`v1.1`) — Permanent recovery / Magisk / KernelSU / APatch fix for Redmi Y2/S2 (`ysl`) and similar legacy Qualcomm vendor ROMs where `persist.vendor.net.doxlat=false` disables cellular 464XLAT (`net.464xlat.cellular.enabled=false`) on IPv6-only networks like Jio. Auto-refreshes mobile data if vendor/RIL raced during boot, keeps `bbr` + `fq`, and applies safe PMTU/TCP tweaks.
+- **`modules/hotspot-screenoff-fix`** (`v1.0`) — Keeps Wi-Fi hotspot (`wlan2`) and USB tethering (`rndis0`) fast when the screen turns off by holding a lightweight kernel partial wakelock **only** while tethering is active (automatically released when off; zero battery drain when idle).
 
 ## Setup Telegram Auto-Send
 
