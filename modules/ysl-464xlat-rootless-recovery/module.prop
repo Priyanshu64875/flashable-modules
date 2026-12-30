@@ -1,0 +1,6 @@
+id=ysl_464xlat_rootless_recovery
+name=YSL 464XLAT & Speed Fix (Rootless Recovery)
+version=v1.0
+versionCode=1
+author=Custom ROM Fix
+description=Flash in TWRP/OrangeFox ONLY (no Magisk/KernelSU required). Installs /system/etc/init/ysl_464xlat_fix.rc + addon.d script to permanently keep 464XLAT enabled and apply safe BBR/PMTU TCP tweaks.

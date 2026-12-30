@@ -1,0 +1,38 @@
+# YSL Rootless 464XLAT & Network Speed Fix
+# Overrides legacy Qualcomm vendor/RIL disabling of 464XLAT (IPv4 on Jio/IPv6-only)
+# and applies safe BBR/PMTU TCP sysctls without requiring Magisk or KernelSU.
+
+on early-boot
+    setprop persist.vendor.net.doxlat true
+    setprop persist.net.doxlat true
+    setprop net.464xlat.cellular.enabled true
+
+on boot
+    setprop persist.vendor.net.doxlat true
+    setprop persist.net.doxlat true
+    setprop net.464xlat.cellular.enabled true
+
+on property:persist.vendor.net.doxlat=false
+    setprop persist.vendor.net.doxlat true
+    setprop net.464xlat.cellular.enabled true
+
+on property:persist.net.doxlat=false
+    setprop persist.net.doxlat true
+    setprop net.464xlat.cellular.enabled true
+
+on property:net.464xlat.cellular.enabled=false
+    setprop net.464xlat.cellular.enabled true
+
+on property:sys.boot_completed=1
+    setprop persist.vendor.net.doxlat true
+    setprop persist.net.doxlat true
+    setprop net.464xlat.cellular.enabled true
+    write /proc/sys/net/core/default_qdisc fq
+    write /proc/sys/net/ipv4/tcp_congestion_control bbr
+    write /proc/sys/net/ipv4/tcp_mtu_probing 1
+    write /proc/sys/net/ipv4/tcp_fastopen 3
+    write /proc/sys/net/ipv4/tcp_slow_start_after_idle 0
+    write /proc/sys/net/ipv4/tcp_tw_reuse 1
+    write /proc/sys/net/ipv4/tcp_sack 1
+    write /proc/sys/net/ipv4/tcp_window_scaling 1
+    write /proc/sys/net/ipv4/tcp_timestamps 1

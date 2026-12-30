@@ -1,0 +1,106 @@
+#!/sbin/sh
+umask 022
+
+OUTFD="$2"
+ZIPFILE="$3"
+
+ui_print() {
+  if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+    echo "ui_print $1" >> "/proc/self/fd/$OUTFD"
+    echo "ui_print" >> "/proc/self/fd/$OUTFD"
+  else
+    echo "$1"
+  fi
+}
+
+ui_print "========================================"
+ui_print " YSL 464XLAT & Speed Fix (Rootless v1.0)"
+ui_print "========================================"
+
+TMPDIR=/tmp/ysl_xlat_rootless
+rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
+
+unzip -o "$ZIPFILE" files/ysl_464xlat_fix.rc files/99-ysl-464xlat.sh -d "$TMPDIR" >/dev/null 2>&1 || {
+  ui_print "! ERROR: Failed to extract installer files."
+  rm -rf "$TMPDIR"
+  exit 1
+}
+
+# Mount system partition safely across SAR and non-SAR recoveries
+mount /system_root 2>/dev/null || true
+mount /system 2>/dev/null || true
+
+SYSDIR=""
+if [ -d /system_root/system/etc/init ]; then
+  SYSDIR=/system_root/system
+  MNTPT=/system_root
+elif [ -d /system/system/etc/init ]; then
+  SYSDIR=/system/system
+  MNTPT=/system
+elif [ -d /system/etc/init ]; then
+  SYSDIR=/system
+  MNTPT=/system
+else
+  ui_print "! ERROR: Could not locate /system/etc/init."
+  ui_print "! Mount System in recovery and try again."
+  rm -rf "$TMPDIR"
+  exit 1
+fi
+
+FSTYPE=$(awk -v m="$MNTPT" '$2 == m {print $3; exit}' /proc/mounts 2>/dev/null)
+ui_print "- Detected system at $SYSDIR (fs=${FSTYPE:-unknown})"
+
+case "$FSTYPE" in
+  erofs|squashfs)
+    ui_print "! ERROR: $MNTPT is read-only ($FSTYPE)."
+    ui_print "! Cannot patch $FSTYPE directly without rebuilding ROM."
+    rm -rf "$TMPDIR"
+    exit 1
+    ;;
+esac
+
+mount -o rw,remount "$MNTPT" 2>/dev/null || mount -o rw,remount /system 2>/dev/null || mount -o rw,remount /system_root 2>/dev/null || true
+
+# Verify partition is actually writable before making any changes
+touch "$SYSDIR/etc/init/.ysl_rw_test" 2>/dev/null || {
+  ui_print "! ERROR: $SYSDIR/etc/init is NOT writable."
+  ui_print "! Check if your ROM uses read-only/EROFS system or full space."
+  rm -rf "$TMPDIR"
+  exit 1
+}
+rm -f "$SYSDIR/etc/init/.ysl_rw_test"
+
+# Install init .rc script
+cp -f "$TMPDIR/files/ysl_464xlat_fix.rc" "$SYSDIR/etc/init/ysl_464xlat_fix.rc" || {
+  ui_print "! ERROR: Failed to copy ysl_464xlat_fix.rc"
+  rm -rf "$TMPDIR"
+  exit 1
+}
+chown 0:0 "$SYSDIR/etc/init/ysl_464xlat_fix.rc" 2>/dev/null || true
+chmod 0644 "$SYSDIR/etc/init/ysl_464xlat_fix.rc"
+if command -v chcon >/dev/null 2>&1; then
+  chcon u:object_r:system_file:s0 "$SYSDIR/etc/init/ysl_464xlat_fix.rc" 2>/dev/null || true
+fi
+ui_print "- Installed $SYSDIR/etc/init/ysl_464xlat_fix.rc"
+
+# Install addon.d survival script if addon.d exists
+if [ -d "$SYSDIR/addon.d" ]; then
+  cp -f "$TMPDIR/files/99-ysl-464xlat.sh" "$SYSDIR/addon.d/99-ysl-464xlat.sh" 2>/dev/null || true
+  chown 0:0 "$SYSDIR/addon.d/99-ysl-464xlat.sh" 2>/dev/null || true
+  chmod 0755 "$SYSDIR/addon.d/99-ysl-464xlat.sh" 2>/dev/null || true
+  if command -v chcon >/dev/null 2>&1; then
+    chcon u:object_r:system_file:s0 "$SYSDIR/addon.d/99-ysl-464xlat.sh" 2>/dev/null || true
+  fi
+  ui_print "- Installed $SYSDIR/addon.d/99-ysl-464xlat.sh (OTA survival)"
+fi
+
+sync
+mount -o ro,remount "$MNTPT" 2>/dev/null || true
+rm -rf "$TMPDIR"
+
+ui_print "- Done! No root required."
+ui_print "- Remove old Magisk/KSU 464XLAT module if uninstalling root."
+ui_print "- Reboot to apply."
+ui_print "========================================"
+exit 0
